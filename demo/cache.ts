@@ -1,7 +1,7 @@
 const store = new Map<string, { value: unknown; expires: number }>();
 
-export function put(key: string, value: unknown, ttlSeconds: number) {
-  store.set(key, { value, expires: Date.now() + ttlSeconds * 1000 });
+export function put(key: string, value: unknown, ttl: number) {
+  store.set(key, { value, expires: Date.now() + ttl });
 }
 
 export function get(key: string) {
