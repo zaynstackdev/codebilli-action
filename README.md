@@ -9,7 +9,10 @@ Your key, your runner, your code. Nothing passes through us.
 [![AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-ffc24a)](LICENSE)
 [![Your own key](https://img.shields.io/badge/key-your%20own-5c2a4f)](#your-key-and-your-code)
 
-<!-- picture -->
+<a href="https://github.com/zaynstackdev/codebilli-action/pull/1"><img src="media/finding.png" width="720" alt="A Codebilli comment on a pull request: a session that should last a day now expires after 86 seconds, with the code path and the line that proves it"></a>
+
+<sub>From our <a href="https://github.com/zaynstackdev/codebilli-action/pull/1">demo pull request</a>: two planted bugs, both found, with a free model, in 13 seconds.</sub>
+
 </div>
 
 Most review bots tell you everything they think. Codebilli tells you what it could **prove**. One pass looks for problems. A second
