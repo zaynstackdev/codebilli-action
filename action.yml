@@ -1,0 +1,63 @@
+name: Codebilli
+description: AI code review with your own key. Every problem is checked a second time before it is posted.
+author: ZaynStack
+branding: { icon: eye, color: purple }
+
+inputs:
+  api-key:
+    description: Your key at the model provider, from a repository secret.
+    required: true
+  model:
+    description: provider/model that looks for problems, for example anthropic/claude-haiku-5-5 or openrouter/deepseek/deepseek-v4.1-flash.
+    default: anthropic/claude-haiku-5-5
+  check-model:
+    description: provider/model for the second check, at the same provider. Empty means the same model.
+    default: ""
+  review:
+    description: fast (PR-Agent), deep (Open Code Review, opens other files, slower) or basic (one call, nothing to install).
+    default: fast
+  max-usd:
+    description: Stop before one review costs more than this.
+    default: "0.25"
+  price:
+    description: Only when Codebilli can't find what your model costs. Dollars per million tokens, in/out, for example 0.3/1.2.
+    default: ""
+  github-token:
+    description: Reads the pull request and writes the comments.
+    default: ${{ github.token }}
+
+outputs:
+  problems:
+    description: How many confirmed problems were found.
+    value: ${{ steps.review.outputs.problems }}
+  cost-usd:
+    description: What the review cost at your provider, about.
+    value: ${{ steps.review.outputs.cost-usd }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with: { node-version: 24 }
+    - if: inputs.review != 'basic'
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: true
+        cache-dependency-glob: ${{ github.action_path }}/engine/uv.lock
+    - if: inputs.review != 'basic'
+      shell: bash
+      run: uv sync --quiet --frozen --no-dev --project "$GITHUB_ACTION_PATH/engine"
+    - if: inputs.review == 'deep'
+      shell: bash
+      run: npm ci --silent --ignore-scripts --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/engine/ocr"
+    - id: review
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/action/main.ts"
+      env:
+        CODEBILLI_KEY: ${{ inputs.api-key }}
+        CODEBILLI_MODEL: ${{ inputs.model }}
+        CODEBILLI_CHECK_MODEL: ${{ inputs.check-model }}
+        CODEBILLI_REVIEW: ${{ inputs.review }}
+        CODEBILLI_MAX_USD: ${{ inputs.max-usd }}
+        CODEBILLI_PRICE: ${{ inputs.price }}
+        CODEBILLI_GITHUB_TOKEN: ${{ inputs.github-token }}

@@ -1,0 +1,22 @@
+{
+  "name": "codebilli-action",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI code review for GitHub pull requests with your own key. Every problem is checked twice.",
+  "license": "AGPL-3.0-only",
+  "author": "ZaynStack (https://zaynstack.com)",
+  "repository": "github:zaynstackdev/codebilli-action",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "review": "node --env-file-if-exists=.env.local cli/codebilli.ts",
+    "engine": "uv sync --frozen --no-dev --project engine && npm ci --ignore-scripts --omit=dev --prefix engine/ocr",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

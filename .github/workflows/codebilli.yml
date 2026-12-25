@@ -1,0 +1,23 @@
+# Codebilli reviews its own pull requests, with the version in the pull request's base.
+name: Codebilli
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: codebilli-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.event.pull_request.base.sha }}", persist-credentials: false }
+      - uses: ./
+        with:
+          api-key: ${{ secrets.CODEBILLI_KEY }}
+          model: ${{ vars.CODEBILLI_MODEL || 'anthropic/claude-haiku-5-5' }}

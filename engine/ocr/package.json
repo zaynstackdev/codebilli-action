@@ -1,0 +1,6 @@
+{
+  "name": "codebilli-engine-ocr",
+  "private": true,
+  "description": "Alibaba Open Code Review (Apache-2.0), unmodified. Installed without scripts: only the platform binary is used.",
+  "dependencies": { "@alibaba-group/open-code-review": "1.15.0" }
+}

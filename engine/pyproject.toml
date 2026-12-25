@@ -1,0 +1,9 @@
+[project]
+name = "codebilli-engine"
+version = "0.1.0"
+description = "Runs PR-Agent (MIT) offline: diff in, candidate findings out. Never posts anything."
+requires-python = ">=3.14,<3.15"
+dependencies = ["pr-agent==0.51.0"]
+
+[tool.uv]
+package = false
