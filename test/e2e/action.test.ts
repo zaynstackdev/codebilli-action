@@ -61,6 +61,20 @@ it('works with the PR-Agent engine', async () => {
   expect(issue[0].body).toContain('PR-Agent on anthropic/claude-haiku-5-5');
   expect(comments).toHaveLength(1);
 }, 60_000);
+it('PR-Agent on OpenRouter only ever asks companies that neither keep nor train on code', async () => {
+  const r = await run({ CODEBILLI_REVIEW: 'fast', CODEBILLI_MODEL: 'openrouter/some/model', CODEBILLI_PRICE: '0.3/1.2' });
+  expect(r.code, r.log).toBe(0); expect(comments, r.log).toHaveLength(1); expect(issue[0].body).toContain('PR-Agent');
+  const asked = llm.seen.filter((s) => s.path.endsWith('/chat/completions'));
+  expect(asked.some((s) => !promptOf(s).includes('You check one claim') && !promptOf(s).includes('Report at most'))).toBe(true);
+  for (const s of asked) expect(s.body.provider).toMatchObject({ data_collection: 'deny', zdr: true });
+}, 60_000);
+it('DeepSeek on OpenRouter finds without thinking and checks with it', async () => {
+  const r = await run({ CODEBILLI_REVIEW: 'fast', CODEBILLI_MODEL: 'openrouter/deepseek/deepseek-v4.1-flash', CODEBILLI_PRICE: '0.3/1.2' });
+  expect(r.code, r.log).toBe(0); expect(comments, r.log).toHaveLength(1);
+  const asked = llm.seen.filter((s) => s.path.endsWith('/chat/completions')), check = asked.filter((s) => promptOf(s).includes('You check one claim'));
+  expect(check.length).toBeGreaterThan(0); expect(asked.length - check.length).toBe(1); // PR-Agent
+  for (const s of asked) { expect(s.body.reasoning).toEqual(check.includes(s) ? { effort: 'medium' } : { enabled: false }); expect(s.body.reasoning_effort).toBeUndefined(); }
+}, 60_000);
 it('a new commit edits the summary and does not repeat a known problem', async () => {
   await run(); head = 'c'.repeat(40);
   await run({}, (e) => { e.pull_request.head.sha = head; });

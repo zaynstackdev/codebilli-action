@@ -31,6 +31,31 @@ PROVIDER_ERROR = re.compile(r"\b(AuthenticationError|PermissionDeniedError|NotFo
 SAFE_ERROR = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,60}$")
 
 
+# OpenRouter passes a request on to many companies. Only those that neither keep nor train on it may get code.
+PRIVATE_HOSTS = {"data_collection": "deny", "zdr": True}
+
+
+def on_openrouter(thinking: bool) -> None:
+    """PR-Agent has no setting for this and refuses it in litellm.extra_body, so it is added to every call it makes.
+
+    Fails when the call is no longer where we expect it: better no review than code sent to the wrong company.
+    """
+    import litellm
+    from pr_agent.algo.ai_handlers import litellm_ai_handler as handler
+
+    original = handler.acompletion
+
+    async def private(*args, **kwargs):
+        body = dict(kwargs.get("extra_body") or {})
+        body["provider"] = {**(body.get("provider") or {}), **PRIVATE_HOSTS}
+        if not thinking:
+            body["reasoning"] = {"enabled": False}
+            kwargs.pop("reasoning_effort", None)
+        return await original(*args, **{**kwargs, "extra_body": body})
+
+    handler.acompletion = litellm.acompletion = private
+
+
 def main() -> dict:
     job = json.load(sys.stdin)
     provider = job["provider"]
@@ -113,7 +138,7 @@ def main() -> dict:
     elif base:
         os.environ["ANTHROPIC_API_BASE" if provider == "anthropic" else "GEMINI_API_BASE"] = base
     if provider == "openrouter":
-        options["litellm.extra_body"] = json.dumps({"provider": {"data_collection": "deny", "zdr": True}})
+        on_openrouter(job.get("thinking", True))
     for name, value in options.items():
         settings.set(name, value)
 
