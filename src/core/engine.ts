@@ -9,7 +9,7 @@ import { block, FOCUS, isVerdict, VERIFIER_SCHEMA, VERIFIER_SYSTEM, type Verdict
 import { costOf, priceOf, refKey, worstCost, type Price } from './pricing.ts';
 import { alike, estimateTokens, sha256, squash, worstTokens } from './text.ts';
 import { callJson, ProviderError } from '../providers/index.ts';
-import type { Finder, ModelAccess } from './finder.ts';
+import { thinksToFind, type Finder, type ModelAccess } from './finder.ts';
 
 export interface ReviewInput {
   files: ChangedFile[]; source: RepoSource; title: string; description: string;
@@ -201,11 +201,27 @@ export async function review(input: ReviewInput): Promise<ReviewResult> {
     const diffText = toNumbered(file, [window]), nonce = crypto.randomUUID().slice(0, 8);
     const user = block('CLAIM', `${c.path} line ${c.line}${c.side === 'LEFT' ? ' (removed line)' : ''}\nLine: ${c.lineText.trim()}\n${c.title}\n${c.body.slice(0, 2000)}`, nonce)
       + block('DIFF', diffText, nonce) + block('CODE', code, nonce) + 'Is the claim true?';
-    const r = await check((way) => ({ price: priceOf(way.ref, input.prices), worstIn: worstTokens(VERIFIER_SYSTEM + user + JSON.stringify(VERIFIER_SCHEMA)) + 1000, call: async () => {
-      const x = await callJson({ ref: way.ref, key: way.access.key(way.ref), system: VERIFIER_SYSTEM, user, schemaName: 'verdict', schema: VERIFIER_SCHEMA, maxOutputTokens: cfg.maxOutputTokens, effort: cfg.effort }, way.access.baseUrl(way.ref));
-      if (!isVerdict(x.value)) throw new ProviderError('bad_shape', x.usage, true);
-      return { v: x.value as Verdict, usage: x.usage };
-    } }));
+    const r = await check((way) => {
+      // A model that can think until its answer length is gone gets a second try without thinking. Both are reserved and paid.
+      const asks = thinksToFind(way.ref) ? 1 : 2, worstIn = worstTokens(VERIFIER_SYSTEM + user + JSON.stringify(VERIFIER_SCHEMA)) + 1000;
+      const ask = (thinking: boolean) => callJson({ ref: way.ref, key: way.access.key(way.ref), system: VERIFIER_SYSTEM, user, schemaName: 'verdict', schema: VERIFIER_SCHEMA, maxOutputTokens: cfg.maxOutputTokens, effort: cfg.effort, thinking }, way.access.baseUrl(way.ref));
+      return { price: priceOf(way.ref, input.prices), worstIn: worstIn * asks, worstOut: cfg.maxOutputTokens * asks, call: async () => {
+        let before: Usage = { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 };
+        const add = (u: Usage): Usage => ({ input: u.input + before.input, cachedInput: u.cachedInput + before.cachedInput, cacheWrite: u.cacheWrite + before.cacheWrite, output: u.output + before.output });
+        try {
+          const x = await ask(true).catch((e: unknown) => {
+            if (asks < 2 || !(e instanceof ProviderError) || e.code !== 'stopped_length' || typeof e.billed === 'string') throw e;
+            before = e.billed; return ask(false);
+          });
+          if (!isVerdict(x.value)) throw new ProviderError('bad_shape', x.usage, true);
+          return { v: x.value as Verdict, usage: add(x.usage) };
+        } catch (e) {
+          // The first try was paid, whatever happened to the second.
+          if (before.output && e instanceof ProviderError && e.billed !== 'unknown') throw new ProviderError(e.code, add(e.billed === 'no' ? { input: 0, cachedInput: 0, cacheWrite: 0, output: 0 } : e.billed), e.retry, e.waitMs);
+          throw e;
+        }
+      } };
+    });
     const drop = (reason: string): null => { end(c, reason); return null; };
     if (!r) return drop('verifier_failed');
     const v = r.v;

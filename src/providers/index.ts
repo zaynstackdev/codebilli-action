@@ -9,6 +9,8 @@ export interface JsonRequest {
   ref: ModelRef; key: string; system: string; user: string;
   schemaName: string; schema: Record<string, unknown>;
   maxOutputTokens: number; effort: 'low' | 'medium' | 'high'; timeoutMs?: number;
+  /** False: answer straight away. Only OpenRouter listens to it. */
+  thinking?: boolean;
 }
 export interface JsonResponse { value: unknown; usage: Usage }
 
@@ -79,7 +81,7 @@ function shape(q: JsonRequest, base: string, plain = false): Shape {
           // DeepSeek documents only json_object, so the schema goes into the prompt and we validate it.
           messages: [{ role: 'system', content: ds ? `${q.system}\n\nAnswer with one json object that follows this JSON Schema:\n${JSON.stringify(q.schema)}` : q.system }, { role: 'user', content: q.user }],
           ...(ds ? { response_format: { type: 'json_object' }, reasoning_effort: q.effort }
-            : { response_format: { type: 'json_schema', json_schema: { name: q.schemaName, strict: true, schema: q.schema } }, reasoning: { effort: q.effort },
+            : { response_format: { type: 'json_schema', json_schema: { name: q.schemaName, strict: true, schema: q.schema } }, reasoning: q.thinking === false ? { enabled: false } : { effort: q.effort },
               provider: { data_collection: 'deny', zdr: true, require_parameters: true } }) },
         read: (r) => {
           const c = r.choices?.[0], cached = n(r.usage?.prompt_tokens_details?.cached_tokens ?? r.usage?.prompt_cache_hit_tokens);

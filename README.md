@@ -79,7 +79,7 @@ The second check isn't perfect: it lets some wrong comments through and drops so
 
 Write `provider/model`. Codebilli knows Anthropic, OpenAI, Google, DeepSeek, OpenRouter and about 40 others. The
 [numbers we publish](#how-good-is-it) come from DeepSeek V4.1 Flash, so please [tell us](https://github.com/zaynstackdev/codebilli-action/issues) if another
-model gives you trouble. **OpenRouter has a known problem in version 1.0.0:** the default `fast` review fails there.
+model gives you trouble.
 
 | Example | Typical review | Largest |
 |---|---|---|

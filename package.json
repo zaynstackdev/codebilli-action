@@ -1,6 +1,6 @@
 {
   "name": "codebilli-action",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "AI code review for GitHub pull requests with your own key. Every problem is checked twice.",
   "license": "AGPL-3.0-only",

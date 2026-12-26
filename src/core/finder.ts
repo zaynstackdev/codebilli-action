@@ -12,12 +12,17 @@ export interface Finder {
   whole?: { worstOutput: number };
   worstInput(i: FindInput): number; find(i: FindInput): Promise<FindOutput>;
 }
+/**
+ * DeepSeek on OpenRouter thinks about a whole change until its answer length is used up, and ignores "think less"
+ * (measured 2026-12-25, docs/REPORT.md). So it looks without thinking. The second check, with its small questions, does think.
+ */
+export const thinksToFind = (ref: ModelRef): boolean => !(ref.provider === 'openrouter' && /^~?deepseek\//.test(ref.model));
 export interface ModelAccess { key(ref: ModelRef): string; baseUrl(ref: ModelRef): string | undefined }
 
 /** What PR-Agent is given. engine/find.py reads exactly this. The key travels beside it, never inside. */
 export interface EngineJob {
   provider: string; model: string; baseUrl?: string; publicOnly?: true; diff: string; title: string; description: string; rules: string;
-  maxInputTokens: number; maxOutputTokens: number; maxContextTokens: number; maxFindings: number; effort: string; timeoutSeconds: number;
+  maxInputTokens: number; maxOutputTokens: number; maxContextTokens: number; maxFindings: number; effort: string; thinking: boolean; timeoutSeconds: number;
 }
 /** What Open Code Review is given: engine/find_ocr.py builds a throwaway repository from it. */
 export interface AgentJob {
@@ -49,7 +54,7 @@ export function prAgentFinder(cfg: ReviewConfig, access: ModelAccess, run: RunEn
       const raw = await run('pr-agent', {
         ...target(cfg, access),
         diff, title: i.title.slice(0, 300), description, rules: [i.focus, i.rules].filter(Boolean).join('\n\n'), maxInputTokens: worstInput(i) + cfg.maxOutputTokens, maxOutputTokens: cfg.maxOutputTokens,
-        maxContextTokens: worstTokens(description) + 500, maxFindings: cfg.maxCandidates, effort: cfg.effort, timeoutSeconds: 240,
+        maxContextTokens: worstTokens(description) + 500, maxFindings: cfg.maxCandidates, effort: cfg.effort, thinking: thinksToFind(cfg.finder), timeoutSeconds: 240,
       }, key).catch(unreachable) as RawEngine;
       if (VAGUE.has(s(raw?.error)) && !count(raw.usage?.input)) await whyNot(cfg, access, key);
       return readEngine(raw);
@@ -140,7 +145,7 @@ export function builtinFinder(cfg: ReviewConfig, access: ModelAccess): Finder {
   return {
     worstInput: (i) => worstTokens(FINDER_SYSTEM + user(i) + JSON.stringify(FINDER_SCHEMA)) + 1000,
     async find(i) {
-      const r = await callJson({ ref: cfg.finder, key: access.key(cfg.finder), system: FINDER_SYSTEM, user: user(i), schemaName: 'findings', schema: FINDER_SCHEMA, maxOutputTokens: cfg.maxOutputTokens, effort: cfg.effort }, access.baseUrl(cfg.finder));
+      const r = await callJson({ ref: cfg.finder, key: access.key(cfg.finder), system: FINDER_SYSTEM, user: user(i), schemaName: 'findings', schema: FINDER_SCHEMA, maxOutputTokens: cfg.maxOutputTokens, effort: cfg.effort, thinking: thinksToFind(cfg.finder) }, access.baseUrl(cfg.finder));
       const list = (r.value as { findings?: unknown[] })?.findings;
       if (!Array.isArray(list)) throw new ProviderError('bad_shape', r.usage);
       return {

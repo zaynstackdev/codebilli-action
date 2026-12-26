@@ -17,12 +17,12 @@ const isVerifier = (s: Seen) => promptOf(s).includes('You check one claim');
 let fake: Fake | undefined;
 afterEach(async () => { await fake?.close(); fake = undefined; });
 
-async function go(answer: (s: Seen) => ReturnType<typeof llmReply>, o: { model?: string; cap?: number; diff?: string; config?: Partial<ReviewConfig>; files?: Record<string, string>; description?: string } = {}) {
+async function go(answer: (s: Seen) => ReturnType<typeof llmReply>, o: { model?: string; cap?: number; diff?: string; config?: Partial<ReviewConfig>; files?: Record<string, string>; description?: string; prices?: ReviewInput['prices'] } = {}) {
   fake = await serve(answer);
   const ref = parseModel(o.model ?? 'anthropic/claude-haiku-5-5'), config: ReviewConfig = { ...DEFAULTS, engine: 'builtin', finder: ref, verifier: ref, ...o.config };
   const access = { key: () => 'test-key', baseUrl: () => fake!.url }, budget = new MemoryBudget(o.cap ?? 1_000_000);
   const files = new Map(Object.entries(o.files ?? { 'src/a.ts': HEAD, 'src/report.ts': "import { avg } from './a';\nexport const report = (rows: number[]) => avg(sum(rows), rows.length);\n" }));
-  const input: ReviewInput = { files: parseDiff(o.diff ?? DIFF), source: { files: async () => files, partial: false }, title: 'Simplify', description: o.description ?? '', rules: '', config, finder: builtinFinder(config, access), access, budget };
+  const input: ReviewInput = { files: parseDiff(o.diff ?? DIFF), source: { files: async () => files, partial: false }, title: 'Simplify', description: o.description ?? '', rules: '', config, finder: builtinFinder(config, access), access, budget, ...(o.prices ? { prices: o.prices } : {}) };
   return { r: await review(input), budget, fake };
 }
 const both = (f: unknown, v: unknown) => (s: Seen) => llmReply(s, JSON.stringify(isVerifier(s) ? v : f));
@@ -61,6 +61,12 @@ describe('review', () => {
   ])('drops a claim that ends as %s', async (reason, v) => {
     const { r } = await go(both({ findings: [finding()] }, v));
     expect(r.findings).toEqual([]); expect(r.dropped.map((d) => d.reason)).toEqual([reason]);
+  });
+  it('asks a model that thought until its answer length was gone once more, without thinking, and counts both', async () => {
+    const { r, budget, fake } = await go((s) => isVerifier(s) ? llmReply(s, s.body.reasoning.enabled === false ? JSON.stringify(verdict()) : '', { input: 1000, output: 200 }, s.body.reasoning.enabled !== false) : llmReply(s, JSON.stringify({ findings: [finding()] })), { model: 'openrouter/deepseek/deepseek-v4.1-flash', prices: { 'openrouter/deepseek/deepseek-v4.1-flash': { input: 1, cached: 1, write: 1, output: 1 } } });
+    expect(fake.seen.map((s) => s.body.reasoning)).toEqual([{ enabled: false }, { effort: 'medium' }, { enabled: false }]);
+    expect(r.findings).toHaveLength(1); expect(r.incomplete).toEqual([]);
+    expect(r.usage).toMatchObject({ output: 600 }); expect(r.costMicroUsd).toBe(3600); expect(budget.spent).toBe(3600);
   });
   it('never pays to check a claim about code outside the diff', async () => {
     const { r, fake } = await go(both({ findings: [finding({ path: 'src/other.ts' }), finding({ line: 50, quote: 'nope nope' })] }, verdict()));
