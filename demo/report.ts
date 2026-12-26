@@ -1,5 +1,5 @@
 export function average(total: number, count: number) {
-  return count === 0 ? 0 : total / count;
+  return total / count;
 }
 
 export function monthlyReport(orders: { total: number }[]) {
